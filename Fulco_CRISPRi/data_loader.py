@@ -146,9 +146,6 @@ def shuffle_enhancer(row, gene_sequence, strand):
     enh_start = row["start"] - row["sequence_start"]
     enh_end   = row["end"] - row["sequence_start"]
 
-    #Gene coordinates relative to the window
-    gene_start_relative = row["gene_start"] - row["sequence_start"]
-    gene_end_relative   = row["gene_end"] - row["sequence_start"]
     # extract enhancer substring
     enhancer_seq = list(seq[enh_start:enh_end])
 
@@ -162,10 +159,15 @@ def shuffle_enhancer(row, gene_sequence, strand):
     if strand == "-":
         shuffled_full_seq = str(Seq(shuffled_full_seq).reverse_complement())
 
+    # Gene position in the sequence as the Predictor sees it. The window is centred
+    # on the TSS, so after any reverse complement the gene always starts at the
+    # centre and runs forward. Half-open: end - start == gene length.
+    gene_length = row["gene_end"] - row["gene_start"]
+
     return pd.Series({
             "shuffled_enhancer": shuffled_full_seq,
-            "gene_start_relative": gene_start_relative,
-            "gene_end_relative": gene_end_relative
+            "gene_start_relative": 2_000_000,
+            "gene_end_relative": 2_000_000 + gene_length
         })
 
 def load_enhancer_gene_pair_data(gene):
