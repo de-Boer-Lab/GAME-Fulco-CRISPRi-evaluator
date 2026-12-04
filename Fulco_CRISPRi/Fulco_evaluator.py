@@ -4,7 +4,6 @@ import os
 import sys
 import json
 from requests.exceptions import RequestException, HTTPError
-import glob
 from data_loader import load_enhancer_gene_pair_data
 from evaluator_content_handler import *
 import evaluator_metrics_calculator
@@ -32,6 +31,7 @@ def run_evaluator(predictor_ip, predictor_port, output_dir):
     #Start a big loop here for all 30 Genes tested
     #This Evaluator will /post 30 requests due to large size
     gene_list = pd.read_parquet(EVALUATOR_INPUT_PATH_GENE_SEQ, columns=["Gene"])
+    total_genes = gene_list.shape[0]
     for gene_idx in range(0, gene_list.shape[0]):
         gene_current = gene_list.iloc[gene_idx]["Gene"]
         print(f"Sending sequence data for gene: {gene_current}")
@@ -133,11 +133,11 @@ def run_evaluator(predictor_ip, predictor_port, output_dir):
 
     #Finally concatenate and average the pearson r for each gene into 1 final pearson r
     print("Averaging per-gene Pearson r into one final value")
-    if per_gene_r_values:
-        final_pearsonr = float(pd.Series(per_gene_r_values, dtype="float64").mean())
-        final_value_str = str(final_pearsonr)
+    # Only average if EVERY gene returned a real r (None never gets appended, NaN does)
+    if len(per_gene_r_values) == total_genes and not any(pd.isna(r) for r in per_gene_r_values):
+        final_value_str = str(sum(per_gene_r_values) / total_genes)
     else:
-        print("No per-gene correlations were computed; final average is NaN.")
+        print(f"Only {len(per_gene_r_values)}/{total_genes} genes gave a usable r; reporting NaN.")
         final_value_str = "NaN"
    
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S.%f")

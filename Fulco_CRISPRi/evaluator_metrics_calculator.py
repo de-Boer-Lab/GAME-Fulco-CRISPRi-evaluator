@@ -70,6 +70,9 @@ def calculate_pearson_r(predictions_content, eg_measured_values, scale_predictio
     ref_id = ref_row["Element name"].iloc[0]
     ref_pred = ref_row["Predicted_Value"].iloc[0]
 
+    if ref_pred == 0:
+        print(f"WARNING: reference prediction for '{ref_id}' is 0 -> fraction change will be inf/nan for every pair in this gene.")
+
     #Add column that has the reference predictions in each row
     predictions_df[ref_id] = ref_pred
     #Remove the row that has the reference sequence prediction twice
@@ -159,42 +162,50 @@ def calculate_and_save_metrics(gene, saved_predictions_path_current, output_dir)
         print(f"FATAL: Could not load measured data from {EVALUATOR_INPUT_PATH_Enhancer_coordinates}. {e}", file=sys.stderr)
         return None
 
+    pearson_r = None
     try:
-        # ADDITION: Construct file name after receiving predictor_name
-        predictor_name_received = predictions_file_content.get("predictor_name")
+
+        # CHANGE (v1): predictor_name fallback so a missing key doesn't AttributeError on .replace()
+        predictor_name_received = predictions_file_content.get("predictor_name") or "UnknownPredictor"
         scale_prediction_actual = predictions_file_content['prediction_tasks'][0].get("scale_prediction_actual")
 
         predictor_name = predictor_name_received.replace(" ", "_").replace("/", "_")
 
-        # Get UTC timestamp
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S.%f")
         pearson_r = calculate_pearson_r(predictions_file_content, eg_coordinates, scale_prediction_actual, gene)
         description = f"Fulco CRISPRi ({gene})"
 
         prediction_task_data_onlyinfo = [{k: v for k, v in predictions_file_content["prediction_tasks"][0].items() if k != "predictions"}]
-        
         value_str = "NaN" if pearson_r is None else str(pearson_r)
-
-        evaluation_output = pd.DataFrame([{
-            'evaluator_name': EVALUATOR_NAME,
-            'description': description,
-            'predictor_name': predictor_name,
-            'time_stamp': timestamp,
-            'metric': 'pearson_r',
-            'value': value_str,
-            'prediction_task(s)_data': prediction_task_data_onlyinfo
-        }])
-        
-        # CHANGE (v1): append to the single summary file (header only when new).
-        _save_df_to_csv(evaluation_output, summary_filepath)
-
-        return pearson_r
 
     except Exception as e:
         print(f"An unexpected error occurred during evaluation calculations: {e}", file=sys.stderr)
         import traceback
         traceback.print_exc()
-        return None
+        # Fall through with placeholders so the row below is still written.
+        predictor_name = "UnknownPredictor"
+        description = f"Fulco CRISPRi ({gene})"
+        prediction_task_data_onlyinfo = []
+        value_str = "NaN"
+
+    # Always write a row for this gene, even if the calculation above failed --
+    # otherwise the gene vanishes from the summary CSV with no trace.
+    # Get UTC timestamp
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S.%f")
+    evaluation_output = pd.DataFrame([{
+        'evaluator_name': EVALUATOR_NAME,
+        'description': description,
+        'predictor_name': predictor_name,
+        'time_stamp': timestamp,
+        'metric': 'pearson_r',
+        'value': value_str,
+        'prediction_task(s)_data': prediction_task_data_onlyinfo
+    }])
+    
+    # CHANGE (v1): append to the single summary file (header only when new).
+    _save_df_to_csv(evaluation_output, summary_filepath)
+
+    return pearson_r
+
 
 
 
